@@ -58,6 +58,24 @@ test('costs can be added, changed, tried in a what-if, and removed', async (t) =
   assert.equal((await call('PUT', `/api/entries/${made.body.id}`, rent)).status, 404);
 });
 
+test('without a bank balance the plan still forecasts payouts, and transfer days are set per account', async (t) => {
+  const { call } = await start(t, null);
+  const eur = async () => { const p = (await call('GET', '/api/plan')).body; return { p, f: p.forecasts.find((f: any) => f.currency === 'EUR') }; };
+  const { p, f } = await eur();
+  assert.equal(p.settings.EUR.bankDate, null);
+  assert.ok(f.lines.length > 5 && f.lines.every((l: any) => l.kind === 'payout'));
+  assert.ok(!p.alerts.some((a: any) => a.key === 'floor:EUR'), 'no balance, so no balance alert');
+  const first = (x: any) => x.lines.find((l: any) => l.accountId === 'demo:de' && l.note === 'Scheduled by Amazon').day;
+  assert.equal((await call('PUT', '/api/bank-days', { accountId: 'demo:de', days: 10 })).status, 200);
+  const later = await eur();
+  assert.ok(first(later.f) > first(f));
+  assert.equal(later.p.accounts.find((a: any) => a.id === 'demo:fr').bankDays, 5, 'other accounts keep their own');
+  await call('PUT', '/api/bank-days', { accountId: 'demo:de', days: null });
+  assert.equal(first((await eur()).f), first(f));
+  assert.equal((await call('PUT', '/api/bank-days', { accountId: 'demo:de', days: 2.5 })).status, 400);
+  assert.equal((await call('PUT', '/api/bank-days', { accountId: 'nope', days: 2 })).status, 404);
+});
+
 test('bad input is refused with a reason', async (t) => {
   const { base, call } = await start(t, null);
   for (const bad of [{ ...rent, amount: 1.5 }, { ...rent, amount: 0 }, { ...rent, date: '2027-02-30' }, { ...rent, currency: 'dollars' }, { ...rent, until: '2027-01-01' }, [], null])

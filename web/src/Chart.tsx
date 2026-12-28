@@ -4,7 +4,7 @@ import { date, money, type Forecast } from './api.ts';
 const H = 320;
 const PAD = { top: 26, right: 16, bottom: 28, left: 58 };
 
-function ticks(min: number, max: number): number[] {
+export function ticks(min: number, max: number): number[] {
   const raw = (max - min || 1) / 5;
   const mag = 10 ** Math.floor(Math.log10(raw));
   const step = [1, 2, 5, 10].map((m) => m * mag).find((s) => s >= raw)!;

@@ -24,6 +24,8 @@ export interface Account {
   dailyNet: { day: Day; amount: Cents }[];
   /** Median days between a sale being posted and its release, or 0 when sales are not held. */
   holdDays: number;
+  /** Business days from payout to bank, set by the seller. Unset means learned from past payouts. */
+  bankDays?: number;
 }
 
 export interface Snapshot { syncedAt: string; demo: boolean; accounts: Account[] }
@@ -67,6 +69,9 @@ export interface Line {
   /** Part of a payout that depends on sales that have not happened yet. */
   estimated: Cents;
   entryId?: string;
+  /** For payouts: the Amazon account, and the day the money leaves Amazon. */
+  accountId?: string;
+  started?: Day;
   whatIf?: boolean;
   note?: string;
 }

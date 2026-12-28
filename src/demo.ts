@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { addDays, addMonths, type Day } from './dates.ts';
+import { addBankDays, addDays, addMonths, type Day } from './dates.ts';
 import type { Store } from './store.ts';
 import type { Account, Entry, Snapshot } from './types.ts';
 
@@ -15,7 +15,7 @@ function account(o: { id: string; marketplace: string; currency: string; perDay:
     expected: { state: o.state ?? 'SCHEDULED', amount: o.available * 100, date: o.next },
     payouts: Array.from({ length: 6 }, (_, i) => {
       const started = addDays(o.next, -o.cycle * (i + 1));
-      const paid = addDays(started, o.lag);
+      const paid = addBankDays(started, o.lag);
       return { id: `demo-${o.id}-${i}`, amount: Math.round(o.perDay * o.cycle * (1 + ((i * 7) % 5 - 2) / 40)) * 100, started, paid: paid <= today ? paid : null, status: paid <= today ? 'PAID' : 'IN_TRANSIT', onDemand: false };
     }),
     releases, dailyNet: Array.from({ length: 31 }, (_, i) => ({ day: addDays(today, i - 31), amount: net(31 - i) })), holdDays: o.hold,
@@ -28,6 +28,7 @@ export const demoSnapshot = (today: Day, now = new Date()): Snapshot => ({
     account({ id: 'us', marketplace: 'US', currency: 'USD', perDay: 1240, available: 9180, reserve: 2100, next: addDays(today, 5), cycle: 14, lag: 3, hold: 11 }, today),
     account({ id: 'uk', marketplace: 'UK', currency: 'GBP', perDay: 410, available: 2960, reserve: 0, next: addDays(today, 3), cycle: 14, lag: 2, hold: 10 }, today),
     account({ id: 'de', marketplace: 'Germany', currency: 'EUR', perDay: 365, available: 1870, reserve: 340, next: addDays(today, 8), cycle: 14, lag: 2, hold: 12, state: 'AT_RISK' }, today),
+    account({ id: 'fr', marketplace: 'France', currency: 'EUR', perDay: 190, available: 1240, reserve: 0, next: addDays(today, 4), cycle: 14, lag: 2, hold: 9 }, today),
   ],
 });
 
@@ -48,12 +49,10 @@ export function seedDemo(store: Store, today: Day): void {
     e('UK VAT return', 6900, 'GBP', addDays(today, 38), 'quarterly'),
     e('UK warehouse', 1450, 'GBP', month, 'monthly'),
     e('UK stock reorder', 7900, 'GBP', addDays(today, 19), 'monthly'),
-    e('EU stock reorder', 6800, 'EUR', addDays(today, 17), 'monthly'),
-    e('German VAT', 1700, 'EUR', addDays(month, 9), 'monthly'),
-    e('Packaging supplier', 3900, 'EUR', addDays(today, 24)),
   ]);
   const base = { bankDate: addDays(today, -1), includeSales: true, salesChange: 0 };
   store.saveSettings('USD', { ...base, bankBalance: 1_080_000, floor: 500_000 });
   store.saveSettings('GBP', { ...base, bankBalance: 580_000, floor: 200_000 });
-  store.saveSettings('EUR', { ...base, bankBalance: 410_000, floor: 100_000 });
+  // Nothing is entered for EUR, so it shows the payout forecast a new user starts with.
+  store.saveBankDays('demo:fr', 5);
 }

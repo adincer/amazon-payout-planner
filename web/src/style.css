@@ -60,3 +60,5 @@ dialog { border: 0; padding: 0; border-radius: 12px; background: var(--surface);
 pre { margin: 0; padding: 10px; background: var(--page); border-radius: 7px; overflow-x: auto; font-size: 12px; }
 .login { min-height: 90vh; place-content: center; } .login form { width: min(340px, 90vw); }
 .wide table { min-width: 820px; } .wide th, .wide td { padding-right: 18px; }
+.total td { font-weight: 600; } .bankdays small, .bankdays .link { font-size: 13px; }
+.wide + .hint, section > .hint:last-child { margin: 10px 0 0; }

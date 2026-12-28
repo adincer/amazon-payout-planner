@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { api, ApiError, date, money, type Entry, type Forecast, type Plan, type Scenario } from './api.ts';
 import { Chart } from './Chart.tsx';
 import { Dialog, EntryForm, ImportForm, SettingsForm, useSave, type Draft } from './forms.tsx';
+import { BankDays, PayoutChart, PayoutTable, Releases } from './Payouts.tsx';
 import './style.css';
 
 type Open = { kind: 'entry'; entry?: Entry } | { kind: 'settings' } | { kind: 'import' } | { kind: 'what-if' } | null;
@@ -148,7 +149,20 @@ function App() {
   const settings = plan.settings[currency];
   const accounts = plan.accounts.filter((a) => a.currency === currency);
   const entries = plan.entries.filter((e) => e.currency === currency);
-  const next = f?.lines.find((l) => l.kind === 'payout');
+  const payoutsOnly = !settings?.bankDate;
+  const first = f?.lines.find((l) => l.kind === 'payout');
+  const costs = (
+    <section className="card">
+              <h2>Your costs and other income</h2>
+              <div className="bar"><button className="primary" onClick={() => setOpen({ kind: 'entry' })}>Add</button><button onClick={() => setOpen({ kind: 'import' })}>Import CSV</button></div>
+              {entries.length === 0 ? <p className="hint">Add supplier payments, ad bills, taxes and salaries to see your real balance.</p> : (
+                <div className="scroll"><table>
+                  <thead><tr><th>Name</th><th>When</th><th className="num">Amount</th></tr></thead>
+                  <tbody>{entries.map((e) => <tr key={e.id}><td><button className="link" onClick={() => setOpen({ kind: 'entry', entry: e })}>{e.name}</button></td><td>{REPEAT[e.repeat]}<small>{e.repeat === 'once' ? '' : 'from '}{date(e.date)}</small></td><td className="num">{money(e.direction === 'out' ? -e.amount : e.amount, currency)}</td></tr>)}</tbody>
+                </table></div>)}
+            </section>
+  );
+  const next = <div className="tile"><span>Next Amazon payout</span><b>{first ? money(first.amount, currency) : 'None expected'}</b><small>{first ? `in your bank around ${date(first.day)}` : 'in the next 90 days'}</small></div>;
   const total = (k: 'available' | 'deferred' | 'reserve') => accounts.reduce((s, a) => s + (a[k] ?? 0), 0);
 
   return (
@@ -169,10 +183,27 @@ function App() {
           <section className="card"><h2>Start your plan</h2><p>{plan.syncedAt ? 'Amazon returned no balances for this account.' : 'The first Amazon sync can take a few minutes. You can add your costs now.'}</p><button className="primary" onClick={() => setOpen({ kind: 'entry' })}>Add a cost</button></section>
         ) : (
           <>
+            {payoutsOnly ? <>
+              <div className="tiles">
+                {next}
+                <div className="tile"><span>Available now</span><b>{money(total('available'), currency)}</b><small>ready for payout</small></div>
+                <div className="tile"><span>Deferred</span><b>{money(total('deferred'), currency)}</b><small>waiting for release</small></div>
+                <div className="tile"><span>Reserve</span><b>{money(total('reserve'), currency)}</b><small>kept back by Amazon</small></div>
+              </div>
+              <section className="card"><h2>Payouts reaching your bank, next 90 days</h2><PayoutChart f={f} /></section>
+              <PayoutTable key={currency} f={f} accounts={accounts} />
+              <section className="card">
+                <h2>See your whole cash flow</h2>
+                <p>Enter your bank balance to turn this into a 90-day balance forecast. You can then add costs and try changes before you make them.</p>
+                <div className="bar"><button className="primary" onClick={() => setOpen({ kind: 'settings' })}>Enter bank balance</button><button onClick={() => setOpen({ kind: 'entry' })}>Add a cost</button><button onClick={() => setOpen({ kind: 'import' })}>Import CSV</button></div>
+                {entries.length > 0 && <p className="hint">{entries.length} {entries.length === 1 ? 'item is' : 'items are'} saved and will count once you enter a balance.</p>}
+              </section>
+              {entries.length > 0 && costs}
+            </> : <>
             <div className="tiles">
-              <button className="tile" onClick={() => setOpen({ kind: 'settings' })}><span>Bank balance today</span><b>{settings.bankDate ? money(f.opening, currency) : 'Not set'}</b><small className="action">{settings.bankDate ? 'Update balance and limit' : 'Enter your bank balance'}</small></button>
+              <button className="tile" onClick={() => setOpen({ kind: 'settings' })}><span>Bank balance today</span><b>{money(f.opening, currency)}</b><small className="action">Update balance and limit</small></button>
               <div className="tile"><span>Lowest in 90 days</span><b>{money(f.lowest.balance, currency)}</b><small>on {date(f.lowest.day)}{f.belowFloor ? ', below your limit' : ''}</small></div>
-              <div className="tile"><span>Next Amazon payout</span><b>{next ? money(next.amount, currency) : 'None expected'}</b><small>{next ? `in your bank around ${date(next.day)}` : 'in the next 90 days'}</small></div>
+              {next}
               <div className="tile"><span>Held by Amazon</span><b>{money(total('available') + total('deferred') + total('reserve'), currency)}</b><small>{money(total('deferred'), currency)} waiting for release</small></div>
             </div>
             <div className="split">
@@ -182,27 +213,22 @@ function App() {
             </div>
             <div className="split even">
               <Timeline key={currency} f={w ?? f} />
-              <section className="card">
-                <h2>Your costs and other income</h2>
-                <div className="bar"><button className="primary" onClick={() => setOpen({ kind: 'entry' })}>Add</button><button onClick={() => setOpen({ kind: 'import' })}>Import CSV</button></div>
-                {entries.length === 0 ? <p className="hint">Add supplier payments, ad bills, taxes and salaries to see your real balance.</p> : (
-                  <div className="scroll"><table>
-                    <thead><tr><th>Name</th><th>When</th><th className="num">Amount</th></tr></thead>
-                    <tbody>{entries.map((e) => <tr key={e.id}><td><button className="link" onClick={() => setOpen({ kind: 'entry', entry: e })}>{e.name}</button></td><td>{REPEAT[e.repeat]}<small>{e.repeat === 'once' ? '' : 'from '}{date(e.date)}</small></td><td className="num">{money(e.direction === 'out' ? -e.amount : e.amount, currency)}</td></tr>)}</tbody>
-                  </table></div>)}
-              </section>
+              {costs}
             </div>
+            </>}
+            <Releases accounts={accounts} currency={currency} />
             {accounts.length > 0 && (
               <section className="card">
                 <h2>Your Amazon accounts</h2>
                 <div className="scroll wide"><table>
-                  <thead><tr><th>Store</th><th className="num">Available</th><th className="num">Waiting for release</th><th className="num">Reserve</th><th className="num">Sales per day</th><th>How the plan estimates payouts</th></tr></thead>
+                  <thead><tr><th>Store</th><th className="num">Available</th><th className="num">Waiting for release</th><th className="num">Reserve</th><th className="num">Sales per day</th><th>Payouts</th><th>Time to reach your bank</th></tr></thead>
                   <tbody>{accounts.map((a) => <tr key={a.id}>
                     <td>{a.marketplace}<small>{a.accountType}</small></td><td className="num">{a.available === null ? '–' : money(a.available, currency)}</td><td className="num">{money(a.deferred, currency)}</td><td className="num">{money(a.reserve, currency)}</td><td className="num">{money(a.salesPerDay, currency)}</td>
-                    <td>{a.expected?.state === 'DISABLED' ? 'Payouts are disabled' : `Every ${a.cycle} days, ${a.bankDays} days to reach your bank`}<small>{a.holdDays ? `Sales are held for about ${a.holdDays} days` : 'Sales are not held'}{a.undated ? `. ${money(a.undated, currency)} has no release date and is left out` : ''}</small></td>
+                    <td>{a.expected?.state === 'DISABLED' ? 'Payouts are disabled' : `Every ${a.cycle} days`}<small>{a.holdDays ? `Sales are held for about ${a.holdDays} days` : 'Sales are not held'}{a.undated ? `. ${money(a.undated, currency)} has no release date and is left out` : ''}</small></td>
+                    <td><BankDays a={a} reload={load} /></td>
                   </tr>)}</tbody>
                 </table></div>
-                <p className="hint">Sales per day is after Amazon’s fees and refunds, averaged over four weeks. The reserve is never counted as money you will receive.</p>
+                <p className="hint">Sales per day is after Amazon’s fees and refunds, averaged over four weeks. The reserve is never counted as money you will receive. Weekends are skipped in the time to your bank.</p>
               </section>
             )}
           </>

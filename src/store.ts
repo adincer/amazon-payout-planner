@@ -48,5 +48,11 @@ export class Store {
   saveSettings(currency: string, s: CurrencySettings): void {
     this.#db.prepare('INSERT INTO settings VALUES (?, ?) ON CONFLICT (currency) DO UPDATE SET value = excluded.value').run(currency, JSON.stringify(s));
   }
+  /** Business days to the bank, by account ID. Kept apart from the snapshot so a sync never clears it. */
+  bankDays(): Record<string, number> { return this.get('bankDays') ?? {}; }
+  saveBankDays(accountId: string, days: number | null): void {
+    const { [accountId]: _, ...rest } = this.bankDays();
+    this.set('bankDays', days === null ? rest : { ...rest, [accountId]: days });
+  }
   close(): void { this.#db.close(); }
 }
