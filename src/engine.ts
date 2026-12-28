@@ -1,4 +1,4 @@
-import { addDays, addMonths, diffDays, median, nextBankDay, type Day } from './dates.ts';
+import { addBankDays, addDays, addMonths, bankDaysBetween, diffDays, median, type Day } from './dates.ts';
 import type { Account, Alert, Cents, CurrencySettings, Entry, Forecast, Line, Scenario } from './types.ts';
 
 export const HORIZON = 90;
@@ -29,9 +29,10 @@ export function occurrences(e: Entry, from: Day, to: Day): Day[] {
   return out;
 }
 
-/** Calendar days from Amazon starting a payout to the money arriving, learned from past payouts. */
+/** Business days from Amazon starting a payout to the money arriving: the seller's own setting, or learned from past payouts. */
 export function bankDays(a: Account): number {
-  const seen = a.payouts.filter((p) => p.paid).map((p) => diffDays(p.started, p.paid!));
+  if (a.bankDays !== undefined) return a.bankDays;
+  const seen = a.payouts.filter((p) => p.paid).map((p) => bankDaysBetween(p.started, p.paid!));
   return seen.length >= 2 ? Math.max(0, Math.round(median(seen)!)) : DEFAULT_BANK_DAYS;
 }
 
@@ -80,7 +81,7 @@ export function futurePayouts(a: Account, today: Day, end: Day, dailySales: Cent
   let carryConfirmed = 0;
   let carryEstimated = 0;
   for (let i = 0; ; i++) {
-    const bank = nextBankDay(addDays(started, lag));
+    const bank = addBankDays(started, lag);
     if (bank > end) break;
     let confirmed = carryConfirmed + sum(releases.filter((r) => r.day >= from && r.day < started!).map((r) => r.amount));
     // A sale made on day d can be paid out from d + holdDays. Count the sale days that become payable in this period.
@@ -133,15 +134,15 @@ export function forecast(
     const lag = bankDays(a);
     for (const p of a.payouts) {
       if (p.amount <= 0 || !['STARTED', 'IN_TRANSIT', 'PAID'].includes(p.status)) continue;
-      let day = p.paid ?? nextBankDay(addDays(p.started, lag));
+      let day = p.paid ?? addBankDays(p.started, lag);
       if (!p.paid && day < today) day = today;
       if (day <= known && p.paid) continue; // already in the balance the seller typed
-      lines.push({ day, kind: 'payout', label: `Amazon payout, ${a.marketplace}`, amount: p.amount, estimated: 0, note: p.paid ? 'Paid' : 'On its way to your bank' });
+      lines.push({ day, kind: 'payout', label: `Amazon payout, ${a.marketplace}`, amount: p.amount, estimated: 0, accountId: a.id, started: p.started, note: p.paid ? 'Paid' : 'On its way to your bank' });
     }
     const daily = settings.includeSales ? Math.round(salesPerDay(a, today) * (1 + change / 100)) : 0;
     for (const p of futurePayouts(a, today, end, daily)) {
       lines.push({
-        day: p.bank, kind: 'payout', label: `Amazon payout, ${a.marketplace}`, amount: p.amount, estimated: p.estimated,
+        day: p.bank, kind: 'payout', label: `Amazon payout, ${a.marketplace}`, amount: p.amount, estimated: p.estimated, accountId: a.id, started: p.started,
         note: p.fromAmazon ? 'Scheduled by Amazon' : 'Estimated date',
       });
     }
@@ -190,6 +191,16 @@ export function forecast(
 
 export const overdue = (a: Account, today: Day): Cents =>
   sum(a.releases.filter((r) => r.day !== null && diffDays(r.day, today) > OVERDUE_LIMIT).map((r) => r.amount));
+/** Deferred money grouped by how soon Amazon releases it. */
+export function releaseWindows(a: Account, today: Day) {
+  const w = { late: 0, days3: 0, days7: 0, days14: 0, later: 0 };
+  for (const r of a.releases) {
+    if (r.day === null) continue;
+    const n = diffDays(today, r.day);
+    w[n < 0 ? 'late' : n <= 3 ? 'days3' : n <= 7 ? 'days7' : n <= 14 ? 'days14' : 'later'] += r.amount;
+  }
+  return w;
+}
 export const undated = (a: Account): Cents => sum(a.releases.filter((r) => r.day === null).map((r) => r.amount));
 
 export function money(c: Cents, currency: string): string {

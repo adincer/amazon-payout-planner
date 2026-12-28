@@ -2,9 +2,9 @@ import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { extname, join, normalize as cleanPath, sep } from 'node:path';
-import { dayOf, type Day } from './dates.ts';
-import { alerts, bankDays, defaultSettings, forecast, overdue, payoutCycle, salesPerDay, undated } from './engine.ts';
-import { InputError, entriesFromCsv, parseCurrency, parseEntry, parseScenario, parseSettings } from './input.ts';
+import { addDays, dayOf, type Day } from './dates.ts';
+import { alerts, bankDays, defaultSettings, forecast, overdue, payoutCycle, releaseWindows, salesPerDay, undated } from './engine.ts';
+import { InputError, entriesFromCsv, parseBankDays, parseCurrency, parseEntry, parseScenario, parseSettings } from './input.ts';
 import type { Store } from './store.ts';
 import type { Alert, Forecast, Scenario } from './types.ts';
 
@@ -25,7 +25,8 @@ const MAX_BODY = 1_000_000;
 /** Everything one screen needs. */
 export function plan(store: Store, today: Day, scenario?: Scenario) {
   const snapshot = store.snapshot;
-  const accounts = snapshot?.accounts ?? [];
+  const own = store.bankDays();
+  const accounts = (snapshot?.accounts ?? []).map((a) => (a.id in own ? { ...a, bankDays: own[a.id]! } : a));
   const entries = store.entries();
   const saved = store.settings();
   const currencies = [...new Set([...accounts.map((a) => a.currency), ...entries.map((e) => e.currency), ...Object.keys(saved)])].sort();
@@ -40,7 +41,8 @@ export function plan(store: Store, today: Day, scenario?: Scenario) {
     whatIf: scenario ? run(scenario) : null,
     accounts: accounts.map((a) => ({
       id: a.id, marketplace: a.marketplace, accountType: a.accountType, currency: a.currency, available: a.available, deferred: a.deferred, reserve: a.reserve,
-      expected: a.expected, cycle: payoutCycle(a), bankDays: bankDays(a), holdDays: a.holdDays, salesPerDay: salesPerDay(a, today), overdue: overdue(a, today), undated: undated(a),
+      expected: a.expected, cycle: payoutCycle(a), bankDays: bankDays(a), bankDaysSet: a.bankDays !== undefined, holdDays: a.holdDays, salesPerDay: salesPerDay(a, today), overdue: overdue(a, today), undated: undated(a), releases: releaseWindows(a, today),
+      recentPayouts: a.payouts.filter((p) => p.started >= addDays(today, -30)),
     })),
   };
 }
@@ -112,6 +114,12 @@ export function createApp(opt: AppOptions): Server {
     if (route === 'POST /api/sync') {
       if (!opt.sync) return json(res, 409, { error: 'This is the demo store. Connect Amazon to sync.' });
       await opt.sync();
+      return json(res, 200, { ok: true });
+    }
+    if (route === 'PUT /api/bank-days') {
+      const { accountId, days } = parseBankDays(await body(req));
+      if (!store.snapshot?.accounts.some((a) => a.id === accountId)) return json(res, 404, { error: 'That account no longer exists.' });
+      store.saveBankDays(accountId, days);
       return json(res, 200, { ok: true });
     }
     const m = /^\/api\/(entries|settings)\/([\w-]+)$/.exec(path);

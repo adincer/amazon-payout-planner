@@ -44,6 +44,12 @@ export function parseSettings(v: unknown): CurrencySettings {
   };
 }
 
+/** null goes back to the time learned from past payouts. */
+export function parseBankDays(v: unknown): { accountId: string; days: number | null } {
+  const o = obj(v);
+  return { accountId: String(o.accountId ?? ''), days: o.days === null ? null : int(o.days, 'Business days', 0, 30) };
+}
+
 export function parseScenario(v: unknown): Scenario {
   const o = obj(v ?? {});
   const entries = Array.isArray(o.entries) ? o.entries : [];

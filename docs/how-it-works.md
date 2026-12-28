@@ -17,7 +17,7 @@ The planner reads four things from Amazon's Selling Partner API:
 
 **Later payouts** follow your usual gap between scheduled payouts. Each one carries the deferred money released since the payout before it.
 
-**Bank dates** add the typical time your past payouts took to arrive, or 3 days when there is no history. Weekends move to Monday. Bank holidays are not known.
+**Bank dates** add a number of business days to the day the money leaves Amazon. You can set it for each Amazon account, because banks and countries differ. Until you do, the planner uses the typical time of your past payouts, or 3 business days when there is no history. Saturday and Sunday are skipped. Bank holidays are not known.
 
 **Expected sales** use your average net proceeds over four weeks, after Amazon's fees and refunds. The last two days are skipped because Amazon can report them late. A future sale is paid out only after your usual holding time. You can change the rate, or turn expected sales off.
 
@@ -31,6 +31,8 @@ A negative balance is taken from the next payout.
 - All payouts from an account where Amazon has disabled them.
 
 ## Your bank balance
+
+Until you enter a balance for a currency, the planner shows only its Amazon payouts: when they arrive, how much is confirmed, and when deferred money is released.
 
 You type the balance and the day it was true. Costs and payouts after that day are applied to reach today's figure, so you do not have to update it daily. On any day, costs are counted before income, so the lowest point is never hidden.
 

@@ -6,7 +6,10 @@ Amazon tells you what you sold. It does not tell you whether you can pay your su
 
 ![The planner with its demo store](docs/screenshot.png)
 
-- **Payouts on the day they reach your bank**, not the day Amazon releases them.
+![The payout forecast, before anything is entered](docs/payouts.png)
+
+- **Useful as soon as Amazon is connected.** You get a payout forecast without typing anything. Add your bank balance and costs when you want the full cash flow.
+- **Payouts on the day they reach your bank**, not the day Amazon releases them. Set the number of business days for each account.
 - **Confirmed money kept apart from expected sales**, so you can see how much of the plan is a guess.
 - **What if?** Add a stock order, delay a payment or lower your sales, and watch the lowest point move.
 - **Alerts** when the balance will drop below your limit, or when Amazon disables a payout. In the app, or in Slack or Discord.
@@ -46,7 +49,9 @@ You need a small server with Docker, and a domain that points to it if you want 
    docker compose up -d
    ```
 
-Then enter your bank balance and your costs. Costs can also be imported from CSV:
+The payout forecast appears after the first sync. If a payout takes longer or shorter to reach one of your bank accounts, change its business days under **Your Amazon accounts**.
+
+Enter your bank balance to see your whole cash flow, then add your costs. Costs can also be imported from CSV:
 
 ```csv
 name,amount,currency,date,repeat

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { addMonths, isDay, nextBankDay } from '../src/dates.ts';
-import { alerts, bankDays, defaultSettings, forecast, futurePayouts, noScenario, occurrences, payoutCycle, salesPerDay } from '../src/engine.ts';
+import { addBankDays, addMonths, bankDaysBetween, isDay, nextBankDay } from '../src/dates.ts';
+import { alerts, bankDays, defaultSettings, forecast, futurePayouts, noScenario, occurrences, payoutCycle, releaseWindows, salesPerDay } from '../src/engine.ts';
 import type { Account, Entry } from '../src/types.ts';
 
 const TODAY = '2027-03-01'; // a Monday
@@ -18,6 +18,12 @@ test('calendar helpers', () => {
   assert.equal(addMonths('2027-01-31', 2), '2027-03-31');
   assert.equal(nextBankDay('2027-03-06'), '2027-03-08');
   assert.equal(isDay('2027-02-30'), false);
+  assert.equal(addBankDays('2027-03-04', 3), '2027-03-09'); // Thursday, over a weekend
+  assert.equal(addBankDays('2027-03-06', 0), '2027-03-08');
+  assert.equal(addBankDays('2027-03-06', 1), '2027-03-08');
+  assert.equal(bankDaysBetween('2027-03-06', '2027-03-08'), 1);
+  assert.equal(bankDaysBetween('2027-03-04', '2027-03-09'), 3);
+  assert.equal(bankDaysBetween('2027-03-04', '2027-03-04'), 0);
 });
 
 test('a monthly cost on the 31st keeps its day and stops at its end date', () => {
@@ -32,12 +38,27 @@ test('payout timing is learned from history, without on-demand payouts', () => {
   assert.equal(futurePayouts(acc({ ...a, available: 500 }), TODAY, '2027-05-01', 0)[0]!.started, '2027-03-08');
 });
 
+test("the seller's own transfer time wins over the learned one, for that account only", () => {
+  const p = (started: string, paid: string) => ({ id: started, amount: 1, started, paid, status: 'PAID', onDemand: false });
+  const a = acc({ available: 500, expected: sched(500, '2027-03-04'), payouts: [p('2027-02-18', '2027-02-22'), p('2027-02-04', '2027-02-08')] });
+  assert.equal(futurePayouts(a, TODAY, '2027-05-01', 0)[0]!.bank, '2027-03-08');
+  const slow = { ...a, id: 'b', bankDays: 5 };
+  assert.equal(futurePayouts(slow, TODAY, '2027-05-01', 0)[0]!.bank, '2027-03-11');
+  assert.deepEqual(forecast('USD', [a, slow], [], bank(), TODAY).lines.map((l) => [l.accountId, l.started, l.day]), [['a', '2027-03-04', '2027-03-08'], ['b', '2027-03-04', '2027-03-11']]);
+});
+
+test('releases are grouped by how soon they come', () => {
+  const r = (day: string | null) => ({ day, amount: 1, count: 1 });
+  const days = ['2027-02-27', TODAY, '2027-03-04', '2027-03-05', '2027-03-08', '2027-03-15', '2027-03-16', null];
+  assert.deepEqual(releaseWindows(acc({ releases: days.map(r) }), TODAY), { late: 1, days3: 2, days7: 2, days14: 1, later: 1 });
+});
+
 test('each release goes to the payout that follows it, then waits for the bank', () => {
   const a = acc({ available: 500, expected: sched(500, '2027-03-05'), releases: [
     { day: '2027-03-03', amount: 100, count: 1 }, { day: '2027-03-05', amount: 200, count: 1 }, { day: '2027-03-25', amount: 400, count: 1 } ] });
   const p = futurePayouts(a, TODAY, '2027-05-30', 0);
   assert.deepEqual(p.map((x) => [x.started, x.bank, x.amount]), [
-    ['2027-03-05', '2027-03-08', 600], ['2027-03-19', '2027-03-22', 200], ['2027-04-02', '2027-04-05', 400]]);
+    ['2027-03-05', '2027-03-10', 600], ['2027-03-19', '2027-03-24', 200], ['2027-04-02', '2027-04-07', 400]]);
 });
 
 test('releases are not counted twice when Amazon already includes them', () => {
